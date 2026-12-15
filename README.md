@@ -28,8 +28,12 @@ import (
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(slugify.Version != "")
-	// Output: true
+	s := slugify.Default()
+	fmt.Println(s.Slugify("Hello World!"))
+	fmt.Println(s.Slugify("Hällo Wörld!", "_"))
+	// Output:
+	// hello-world
+	// haello_woerld
 }
 ```
 
@@ -66,10 +70,13 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-slugify/blob/main/doc
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests · 0 PHP fixtures (counted by `kit readme`)
+15 tests · 0 PHP fixtures (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-slugify`](https://github.com/bowerbird-si/laravel-rust-slugify): the Rust version of this package.
 <!-- /kit:related -->
 
 ## Contributing
