@@ -59,10 +59,15 @@ func compilePattern(pattern string, timeout time.Duration) (*compiledRegexp, err
 	}
 
 	// Prefer Go's linear-time RE2 engine when the pattern does not need PCRE
-	// extensions such as lookaround, extended mode (/x), or /u Unicode
-	// shorthands (\d, \w, \s) which RE2 treats as ASCII-only.
-	if !extended && !(unicodeMode && hasUnicodeShorthand(body)) {
-		re2Pattern := applyRE2Flags(body, caseInsensitive, multiline, dotAll, ungreedy)
+	// extensions such as lookaround or extended mode (/x). Under PCRE /u mode,
+	// expand Unicode shorthand classes (\d, \w, \s) so RE2 matches Unicode
+	// digits, letters/numbers, and separators while preserving /uU support.
+	if !extended {
+		re2Body := body
+		if unicodeMode {
+			re2Body = rewriteUnicodeShorthands(re2Body)
+		}
+		re2Pattern := applyRE2Flags(re2Body, caseInsensitive, multiline, dotAll, ungreedy)
 		if re2, err := regexp.Compile(re2Pattern); err == nil {
 			return &compiledRegexp{re2: re2}, nil
 		}
@@ -177,20 +182,100 @@ func parsePCRE(pattern string) (body, flags string, delimited bool) {
 	return rawBody, flags, true
 }
 
-// hasUnicodeShorthand reports whether body contains an unescaped \d, \D, \w,
-// \W, \s, or \S shorthand class whose semantics change under PCRE /u mode.
-func hasUnicodeShorthand(body string) bool {
-	for i := 0; i+1 < len(body); i++ {
-		if body[i] != '\\' {
+// rewriteUnicodeShorthands expands PCRE /u shorthand character classes (\d, \D,
+// \w, \W, \s, \S) into Unicode property equivalents for Go's RE2 engine.
+func rewriteUnicodeShorthands(pattern string) string {
+	if !strings.ContainsRune(pattern, '\\') {
+		return pattern
+	}
+	var b strings.Builder
+	b.Grow(len(pattern))
+	inClass := false
+	classStart := 0
+	for i := 0; i < len(pattern); {
+		if pattern[i] == '\\' && i+1 < len(pattern) {
+			next := pattern[i+1]
+			if next == 'Q' {
+				end := strings.Index(pattern[i+2:], `\E`)
+				if end >= 0 {
+					b.WriteString(pattern[i : i+2+end+2])
+					i += 2 + end + 2
+					continue
+				}
+				b.WriteString(pattern[i:])
+				return b.String()
+			}
+			switch next {
+			case 'd':
+				b.WriteString(`\p{Nd}`)
+				i += 2
+				continue
+			case 'D':
+				b.WriteString(`\P{Nd}`)
+				i += 2
+				continue
+			case 'w':
+				if inClass {
+					b.WriteString(`\p{L}\p{N}_`)
+				} else {
+					b.WriteString(`[\p{L}\p{N}_]`)
+				}
+				i += 2
+				continue
+			case 'W':
+				if inClass {
+					b.WriteString(`\W`)
+				} else {
+					b.WriteString(`[^\p{L}\p{N}_]`)
+				}
+				i += 2
+				continue
+			case 's':
+				if inClass {
+					b.WriteString(`\s\p{Z}`)
+				} else {
+					b.WriteString(`[\s\p{Z}]`)
+				}
+				i += 2
+				continue
+			case 'S':
+				if inClass {
+					b.WriteString(`\S`)
+				} else {
+					b.WriteString(`[^\s\p{Z}]`)
+				}
+				i += 2
+				continue
+			}
+			b.WriteByte('\\')
+			b.WriteByte(next)
+			i += 2
 			continue
 		}
-		switch body[i+1] {
-		case 'd', 'D', 'w', 'W', 's', 'S':
-			return true
+		if !inClass && pattern[i] == '[' {
+			inClass = true
+			classStart = i + 1
+			if classStart < len(pattern) && pattern[classStart] == '^' {
+				classStart++
+			}
+			b.WriteByte('[')
+			i++
+			continue
 		}
+		if inClass && pattern[i] == '[' && i+1 < len(pattern) && pattern[i+1] == ':' {
+			if closePos := strings.Index(pattern[i+2:], ":]"); closePos >= 0 {
+				b.WriteString(pattern[i : i+2+closePos+2])
+				i += 2 + closePos + 2
+				continue
+			}
+		}
+		if inClass && pattern[i] == ']' && i > classStart {
+			inClass = false
+		}
+		b.WriteByte(pattern[i])
 		i++
 	}
-	return false
+	return b.String()
 }
 
 func isASCIILetter(b byte) bool {

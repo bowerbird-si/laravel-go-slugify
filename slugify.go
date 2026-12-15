@@ -245,20 +245,7 @@ func (s *Slugify) SlugifyWithOptions(input string, opts ...Option) (string, erro
 
 	replacer := baseReplacer
 	if cfg.hasRuleSet {
-		var (
-			overlay map[string]string
-			err     error
-		)
-		// DefaultRuleProvider is read-only and lock-free; serialize calls on
-		// custom providers attached to this Slugify instance so stateful
-		// providers do not race under concurrent per-call overlays.
-		if _, isDefault := provider.(*DefaultRuleProvider); isDefault {
-			overlay, err = provider.Rules(cfg.ruleSet)
-		} else {
-			s.providerMu.Lock()
-			overlay, err = provider.Rules(cfg.ruleSet)
-			s.providerMu.Unlock()
-		}
+		overlay, err := s.fetchRules(provider, cfg.ruleSet)
 		if err != nil {
 			return "", err
 		}
@@ -356,22 +343,21 @@ func (s *Slugify) ActivateRuleSet(ruleset string) error {
 	return nil
 }
 
+func (s *Slugify) fetchRules(provider RuleProvider, ruleset string) (map[string]string, error) {
+	if _, isDefault := provider.(*DefaultRuleProvider); isDefault {
+		return provider.Rules(ruleset)
+	}
+	s.providerMu.Lock()
+	defer s.providerMu.Unlock()
+	return provider.Rules(ruleset)
+}
+
 func (s *Slugify) activateRuleSetLocked(ruleset string) error {
 	provider := s.provider
 	if provider == nil {
 		provider = NewDefaultRuleProvider()
 	}
-	var (
-		rules map[string]string
-		err   error
-	)
-	if _, isDefault := provider.(*DefaultRuleProvider); isDefault {
-		rules, err = provider.Rules(ruleset)
-	} else {
-		s.providerMu.Lock()
-		rules, err = provider.Rules(ruleset)
-		s.providerMu.Unlock()
-	}
+	rules, err := s.fetchRules(provider, ruleset)
 	if err != nil {
 		return err
 	}

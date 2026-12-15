@@ -443,9 +443,15 @@ func TestReviewPortRegressionCases(t *testing.T) {
 		t.Errorf("pipe delimiter escaping: got (%q, %v), want (%q, nil)", got, err, "x- y")
 	}
 
-	// 2. PCRE /u Unicode digit shorthand (\d matches Arabic-Indic digit ٣).
+	// 2. PCRE /u Unicode shorthands (\d matches Arabic-Indic digit ٣, /uU works, \w matches ²).
 	if got, err := noRules.SlugifyWithOptions("a٣b", slugify.WithRegexpPattern(`/\d+/u`)); err != nil || got != "a-b" {
 		t.Errorf("unicode \\d+/u: got (%q, %v), want (%q, nil)", got, err, "a-b")
+	}
+	if got, err := noRules.SlugifyWithOptions("a1b", slugify.WithRegexpPattern(`/\d+/uU`)); err != nil || got != "a-b" {
+		t.Errorf("unicode \\d+/uU: got (%q, %v), want (%q, nil)", got, err, "a-b")
+	}
+	if got, err := noRules.SlugifyWithOptions("a²b", slugify.WithRegexpPattern(`/\w/u`), slugify.WithTrim(false)); err != nil || got != "---" {
+		t.Errorf("unicode \\w/u on a²b: got (%q, %v), want (%q, nil)", got, err, "---")
 	}
 
 	// 3. strip_tags nested '<' and '>' pairs match PHP strip_tags().
@@ -473,16 +479,16 @@ func TestReviewPortRegressionCases(t *testing.T) {
 		t.Errorf("final sigma with apostrophe: got (%q, %v), want (%q, nil)", got, err, "a'ς")
 	}
 
-	// 5. Literal "$1" separator stays literal in both RE2 and regexp2 engines.
+	// 5. Literal "$1" separator stays literal in both RE2 and regexp2 engines even with capture group 1.
 	if got, err := noRules.SlugifyWithOptions("a b", slugify.WithRegexpPattern(`/( )/`), slugify.WithSeparator("$1")); err != nil || got != "a$1b" {
 		t.Errorf("RE2 literal $1 separator: got (%q, %v), want (%q, nil)", got, err, "a$1b")
 	}
-	if got, err := noRules.SlugifyWithOptions("FooBar",
-		slugify.WithRegexpPattern(`/(?<=[[:^upper:]])(?=[[:upper:]])/`),
+	if got, err := noRules.SlugifyWithOptions("aBc",
+		slugify.WithRegexpPattern(`/(?<=[[:^upper:]])(B)/`),
 		slugify.WithLowercaseAfterRegexp(true),
 		slugify.WithSeparator("$1"),
-	); err != nil || got != "foo$1bar" {
-		t.Errorf("regexp2 literal $1 separator: got (%q, %v), want (%q, nil)", got, err, "foo$1bar")
+	); err != nil || got != "a$1c" {
+		t.Errorf("regexp2 literal $1 separator with capture group: got (%q, %v), want (%q, nil)", got, err, "a$1c")
 	}
 
 	// 6. Backtracking regex timeout returns ErrRegexpTimeout.
@@ -537,4 +543,34 @@ func TestReviewPortRegressionCases(t *testing.T) {
 	if sp.calls != 200 {
 		t.Errorf("expected 200 provider calls, got %d", sp.calls)
 	}
+
+	// 9. A recovered panic in a custom RuleProvider must not leave providerMu locked.
+	panicProv := &panicOnceProvider{}
+	panicSlug, err := slugify.New(slugify.WithRuleProvider(panicProv), slugify.WithRuleSets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("expected first overlay call to panic")
+			}
+		}()
+		_, _ = panicSlug.SlugifyWithOptions("Hällo", slugify.WithRuleSet("boom"))
+	}()
+	if got, err := panicSlug.SlugifyWithOptions("Hällo", slugify.WithRuleSet("ok")); err != nil || got != "hallo" {
+		t.Errorf("call after recovered provider panic: got (%q, %v), want (hallo, nil)", got, err)
+	}
+}
+
+type panicOnceProvider struct {
+	panicked bool
+}
+
+func (p *panicOnceProvider) Rules(ruleset string) (map[string]string, error) {
+	if !p.panicked {
+		p.panicked = true
+		panic("provider boom")
+	}
+	return map[string]string{"ä": "a"}, nil
 }
