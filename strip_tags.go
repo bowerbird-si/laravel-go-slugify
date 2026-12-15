@@ -23,6 +23,7 @@ func stripTags(s string) string {
 
 	state := stateText
 	var quote byte
+	tagDepth := 0
 
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -56,6 +57,7 @@ func stripTags(s string) string {
 			}
 			state = stateTag
 			quote = 0
+			tagDepth = 1
 
 		case stateTag:
 			if quote != 0 {
@@ -67,15 +69,13 @@ func stripTags(s string) string {
 			switch c {
 			case '"', '\'':
 				quote = c
-			case '>':
-				state = stateText
 			case '<':
-				// Unquoted '<' inside an unclosed tag: in PHP strip_tags, a
-				// nested unquoted '<' invalidates the tag and discards through
-				// EOF unless closed properly in comment/PHP state. Keep
-				// consuming until EOF to match PHP's observed output on
-				// inputs such as "a<<b>c".
-				return out.String()
+				tagDepth++
+			case '>':
+				tagDepth--
+				if tagDepth == 0 {
+					state = stateText
+				}
 			}
 
 		case stateComment:

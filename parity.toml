@@ -712,14 +712,15 @@ tests = [
 
 [[ability]]
 id = "slugify.bounds"
-upstream = "Unbounded input/regex execution and unvalidated FileRuleProvider paths"
+upstream = "Unbounded input/regex execution, full PCRE semantics, empty ruleset error, and unvalidated FileRuleProvider paths"
 status = "diverged"
 core = false
-reason = "Enforces configurable input length (default 16 MiB via WithMaxInputBytes) and backtracking regexp timeout (default 2s via WithRegexpTimeout), treats separator replacements literally without backreference expansion, and rejects path traversal characters in FileRuleProvider ruleset names with typed sentinel errors."
+reason = "Enforces configurable input length (default 16 MiB via WithMaxInputBytes) and backtracking regexp timeout (default 2s via WithRegexpTimeout), evaluates RE2-compatible patterns with Go's linear-time RE2 engine (which differs from PCRE on zero-length match stepping such as /a*/ on 'baac') while falling back to a bounded PCRE-compatible engine for lookaround, /x, and /u shorthand classes, inserts separator replacements literally without backreference expansion, uses WithRuleSet(\"\") to clear a configured overlay instead of erroring, and rejects path traversal characters in FileRuleProvider ruleset names with typed sentinel errors."
 tests = [
   "slugify_test.go::TestValidationErrors",
   "slugify_test.go::TestRuleProviders",
   "slugify_test.go::TestSeparatorAndTrim",
+  "slugify_test.go::TestReviewPortRegressionCases",
 ]
 
 [[ability]]

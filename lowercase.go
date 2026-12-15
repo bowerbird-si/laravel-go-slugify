@@ -102,5 +102,18 @@ func isCased(r rune) bool {
 }
 
 func isCaseIgnorable(r rune) bool {
-	return unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Lm, r)
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) ||
+		unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Lm, r) ||
+		unicode.Is(unicode.Sk, r) {
+		return true
+	}
+	// Word_Break=MidLetter / MidNumLet / Single_Quote characters that are
+	// Case_Ignorable in Unicode DerivedCoreProperties.txt (for example
+	// apostrophes in "A'Σ" -> "a'ς").
+	switch r {
+	case '\'', '.', ':', '\u00B7', '\u0387', '\u05F4', '\u2018', '\u2019',
+		'\u2024', '\u2027', '\uFE13', '\uFE52', '\uFE55', '\uFF07', '\uFF0E', '\uFF1A':
+		return true
+	}
+	return false
 }

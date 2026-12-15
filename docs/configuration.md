@@ -25,10 +25,15 @@ Pass functional options to `slugify.New(opts...)` to configure an instance, or t
 
 When `WithRegexpPattern` receives a pattern:
 
-1. Recognized PCRE delimiters (`/`, `#`, `~`, `!`, `%`, `@`, `|`, `;`, and `{...}`) and modifiers (`i`, `m`, `s`, `U`, `x`, `u`) are parsed; unknown modifiers return `ErrInvalidRegexp`.
-2. Patterns compatible with Go's standard `regexp` package run in RE2 in guaranteed linear time.
-3. Patterns that use lookbehind, lookahead, or `/x` (such as `/(?<=[[:^upper:]])(?=[[:upper:]])/`) fall back to a backtracking PCRE-compatible engine bounded by `RegexpTimeout`.
+1. Recognized PCRE delimiters (`/`, `#`, `~`, `!`, `%`, `@`, `|`, `;`, and `{...}`) and modifiers (`i`, `m`, `s`, `U`, `x`, `u`) are parsed; unknown modifiers return `ErrInvalidRegexp`. Escaped metacharacter delimiters such as `\|` inside `|...|` remain escaped so they match literally.
+2. Patterns compatible with Go's standard `regexp` package (without `/x` or `/u` shorthand classes `\d`, `\w`, `\s`) run in RE2 in guaranteed linear time. On patterns that match empty strings alongside non-empty runs (for example `/a*/` on `"baac"` with `trim = false`), RE2 skips a zero-length match immediately after a non-empty match whereas PHP PCRE emits an extra separator.
+3. Patterns that use lookbehind, lookahead, `/x`, or `/u` shorthand classes (`\d`, `\D`, `\w`, `\W`, `\s`, `\S`) fall back to a backtracking PCRE-compatible engine bounded by `RegexpTimeout`. Combining `/U` (ungreedy) with backtracking patterns returns `ErrInvalidRegexp`.
 4. The separator is always inserted literally; `$1` or similar sequences inside `separator` are not expanded as backreferences.
+
+### Empty ruleset overlay and provider concurrency
+
+- Passing `WithRuleSet("")` clears a previously configured constructor or per-call overlay instead of looking up an empty ruleset name.
+- Built-in providers (`DefaultRuleProvider`, `FileRuleProvider`, `MapRuleProvider`) are concurrency-safe and return fresh maps. A `*Slugify` serializes calls to any custom `RuleProvider` attached to it; if you share one custom `RuleProvider` across multiple `*Slugify` instances, make its `Rules` method safe for concurrent use and do not mutate returned maps.
 
 ## Laravel for Go configuration
 

@@ -14,6 +14,12 @@ import (
 
 // RuleProvider supplies character transliteration maps for named rulesets.
 //
+// Implementations shared across multiple [Slugify] instances (or passed to
+// per-call options from concurrent goroutines) must be safe for concurrent use
+// and must not mutate a returned map after returning it. Built-in providers
+// ([DefaultRuleProvider], [FileRuleProvider], and [MapRuleProvider]) are safe
+// for concurrent use and return fresh maps on every call.
+//
 // PHP equivalent: Cocur\Slugify\RuleProvider\RuleProviderInterface.
 type RuleProvider interface {
 	// Rules returns the character-to-replacement map for the named ruleset.

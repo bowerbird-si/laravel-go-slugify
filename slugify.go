@@ -34,7 +34,8 @@ type Slugifier interface {
 //
 // PHP equivalent: Cocur\Slugify\Slugify.
 type Slugify struct {
-	mu sync.RWMutex
+	mu         sync.RWMutex
+	providerMu sync.Mutex
 
 	cfg      config
 	provider RuleProvider
@@ -244,7 +245,20 @@ func (s *Slugify) SlugifyWithOptions(input string, opts ...Option) (string, erro
 
 	replacer := baseReplacer
 	if cfg.hasRuleSet {
-		overlay, err := provider.Rules(cfg.ruleSet)
+		var (
+			overlay map[string]string
+			err     error
+		)
+		// DefaultRuleProvider is read-only and lock-free; serialize calls on
+		// custom providers attached to this Slugify instance so stateful
+		// providers do not race under concurrent per-call overlays.
+		if _, isDefault := provider.(*DefaultRuleProvider); isDefault {
+			overlay, err = provider.Rules(cfg.ruleSet)
+		} else {
+			s.providerMu.Lock()
+			overlay, err = provider.Rules(cfg.ruleSet)
+			s.providerMu.Unlock()
+		}
 		if err != nil {
 			return "", err
 		}
@@ -347,7 +361,17 @@ func (s *Slugify) activateRuleSetLocked(ruleset string) error {
 	if provider == nil {
 		provider = NewDefaultRuleProvider()
 	}
-	rules, err := provider.Rules(ruleset)
+	var (
+		rules map[string]string
+		err   error
+	)
+	if _, isDefault := provider.(*DefaultRuleProvider); isDefault {
+		rules, err = provider.Rules(ruleset)
+	} else {
+		s.providerMu.Lock()
+		rules, err = provider.Rules(ruleset)
+		s.providerMu.Unlock()
+	}
 	if err != nil {
 		return err
 	}

@@ -59,8 +59,9 @@ func compilePattern(pattern string, timeout time.Duration) (*compiledRegexp, err
 	}
 
 	// Prefer Go's linear-time RE2 engine when the pattern does not need PCRE
-	// extensions such as lookaround or extended mode (/x).
-	if !extended {
+	// extensions such as lookaround, extended mode (/x), or /u Unicode
+	// shorthands (\d, \w, \s) which RE2 treats as ASCII-only.
+	if !extended && !(unicodeMode && hasUnicodeShorthand(body)) {
 		re2Pattern := applyRE2Flags(body, caseInsensitive, multiline, dotAll, ungreedy)
 		if re2, err := regexp.Compile(re2Pattern); err == nil {
 			return &compiledRegexp{re2: re2}, nil
@@ -168,10 +169,28 @@ func parsePCRE(pattern string) (body, flags string, delimited bool) {
 
 	rawBody := pattern[1:closeIdx]
 	flags = pattern[end:]
-	if open == closeDelim {
+	// Keep escaping intact for regex metacharacter delimiters such as '|'
+	// so `|a\|b|` continues to match a literal pipe instead of alternation.
+	if open == closeDelim && open != '|' {
 		rawBody = unescapeDelimiter(rawBody, closeDelim)
 	}
 	return rawBody, flags, true
+}
+
+// hasUnicodeShorthand reports whether body contains an unescaped \d, \D, \w,
+// \W, \s, or \S shorthand class whose semantics change under PCRE /u mode.
+func hasUnicodeShorthand(body string) bool {
+	for i := 0; i+1 < len(body); i++ {
+		if body[i] != '\\' {
+			continue
+		}
+		switch body[i+1] {
+		case 'd', 'D', 'w', 'W', 's', 'S':
+			return true
+		}
+		i++
+	}
+	return false
 }
 
 func isASCIILetter(b byte) bool {

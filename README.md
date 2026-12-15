@@ -53,7 +53,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-- **Input, regex, and path bounds (`slugify.bounds`):** `slugify` enforces configurable limits on input length (default 16 MiB via `WithMaxInputBytes`) and backtracking PCRE pattern evaluation (default 2s via `WithRegexpTimeout`), inserts separator strings literally without backreference expansion, and rejects path traversal characters in `FileRuleProvider` ruleset names with typed sentinel errors instead of throwing `OutOfBoundsException` or emitting warnings.
+- **Input, regex, empty overlay, and path bounds (`slugify.bounds`):** `slugify` enforces configurable limits on input length (default 16 MiB via `WithMaxInputBytes`) and backtracking PCRE pattern evaluation (default 2s via `WithRegexpTimeout`), evaluates RE2-compatible patterns with Go's linear-time RE2 engine (which differs from PCRE on empty-match stepping such as `/a*/` on `"baac"`) while falling back to a bounded PCRE-compatible engine for lookaround, `/x`, and `/u` shorthand classes, inserts separator strings literally without backreference expansion, treats `WithRuleSet("")` as clearing a configured overlay rather than an error, and rejects path traversal characters in `FileRuleProvider` ruleset names with typed sentinel errors.
 - **Non-Laravel PHP bridges (`bridge.non_laravel`):** PHP's `cocur/slugify` includes bridges for Symfony, Twig, Zend Framework 2, Nette, Latte, League Container, Pimple, and Plum. This module provides the Laravel for Go adapter (`laravelslugify`, including a `slugify` template helper) and a framework-free core package that works with any Go framework or template engine.
 
 ## Installation and configuration
@@ -69,7 +69,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-slugify/blob/main/doc
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-27 tests · 142 PHP fixtures (counted by `kit readme`)
+28 tests · 142 PHP fixtures (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

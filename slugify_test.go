@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/bowerbird-si/laravel-go-slugify"
 )
@@ -414,4 +415,126 @@ func TestConcurrencyAndClone(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+type statefulRuleProvider struct {
+	calls int
+	rules map[string]map[string]string
+}
+
+func (p *statefulRuleProvider) Rules(ruleset string) (map[string]string, error) {
+	p.calls++
+	r, ok := p.rules[ruleset]
+	if !ok {
+		return nil, slugify.ErrUnknownRuleSet
+	}
+	return r, nil
+}
+
+func TestReviewPortRegressionCases(t *testing.T) {
+	t.Parallel()
+
+	// 1. Delimiter escaping when delimiter is regex metacharacter '|'.
+	noRules, err := slugify.New(slugify.WithRuleSets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := noRules.SlugifyWithOptions("xa|b y", slugify.WithRegexpPattern(`|a\|b|`)); err != nil || got != "x- y" {
+		t.Errorf("pipe delimiter escaping: got (%q, %v), want (%q, nil)", got, err, "x- y")
+	}
+
+	// 2. PCRE /u Unicode digit shorthand (\d matches Arabic-Indic digit ٣).
+	if got, err := noRules.SlugifyWithOptions("a٣b", slugify.WithRegexpPattern(`/\d+/u`)); err != nil || got != "a-b" {
+		t.Errorf("unicode \\d+/u: got (%q, %v), want (%q, nil)", got, err, "a-b")
+	}
+
+	// 3. strip_tags nested '<' and '>' pairs match PHP strip_tags().
+	stripCases := []struct {
+		in   string
+		want string
+	}{
+		{"a<b<c>>d", "ad"},
+		{"a<<b>c", "a"},
+		{"a<<b>>c", "ac"},
+		{"a<b<c>d>e", "ae"},
+		{"a<b <c> d>e", "ae"},
+		{"a<b<<c>>>d", "ad"},
+		{"a<b<c>d", "a"},
+	}
+	for _, tc := range stripCases {
+		got, err := noRules.SlugifyWithOptions(tc.in, slugify.WithStripTags(true))
+		if err != nil || got != tc.want {
+			t.Errorf("strip_tags(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+
+	// 4. Unicode Final_Sigma ignores Case_Ignorable characters such as apostrophe.
+	if got, err := noRules.SlugifyWithOptions("A'Σ", slugify.WithRegexpPattern(`/Z/`)); err != nil || got != "a'ς" {
+		t.Errorf("final sigma with apostrophe: got (%q, %v), want (%q, nil)", got, err, "a'ς")
+	}
+
+	// 5. Literal "$1" separator stays literal in both RE2 and regexp2 engines.
+	if got, err := noRules.SlugifyWithOptions("a b", slugify.WithRegexpPattern(`/( )/`), slugify.WithSeparator("$1")); err != nil || got != "a$1b" {
+		t.Errorf("RE2 literal $1 separator: got (%q, %v), want (%q, nil)", got, err, "a$1b")
+	}
+	if got, err := noRules.SlugifyWithOptions("FooBar",
+		slugify.WithRegexpPattern(`/(?<=[[:^upper:]])(?=[[:upper:]])/`),
+		slugify.WithLowercaseAfterRegexp(true),
+		slugify.WithSeparator("$1"),
+	); err != nil || got != "foo$1bar" {
+		t.Errorf("regexp2 literal $1 separator: got (%q, %v), want (%q, nil)", got, err, "foo$1bar")
+	}
+
+	// 6. Backtracking regex timeout returns ErrRegexpTimeout.
+	timeoutSlug, err := slugify.New(
+		slugify.WithRuleSets(),
+		slugify.WithRegexpPattern(`/(?=a)(a+)+$/`),
+		slugify.WithRegexpTimeout(time.Nanosecond),
+	)
+	if err != nil {
+		t.Fatalf("New backtracking regexp: %v", err)
+	}
+	if _, err := timeoutSlug.SlugifyWithOptions(strings.Repeat("a", 40) + "!"); !errors.Is(err, slugify.ErrRegexpTimeout) {
+		t.Errorf("expected ErrRegexpTimeout, got %v", err)
+	}
+
+	// 7. WithRuleSet("") clears a configured overlay.
+	withOverlay, err := slugify.New(slugify.WithRuleSet("turkish"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := withOverlay.Slugify("für"); got != "fur" {
+		t.Fatalf("configured overlay: got %q, want fur", got)
+	}
+	if got, err := withOverlay.SlugifyWithOptions("für", slugify.WithRuleSet("")); err != nil || got != "fuer" {
+		t.Errorf("clearing overlay with WithRuleSet(\"\"): got (%q, %v), want (fuer, nil)", got, err)
+	}
+
+	// 8. Concurrent per-call overlays serialize access to a stateful custom RuleProvider.
+	sp := &statefulRuleProvider{
+		rules: map[string]map[string]string{
+			"custom": {"ä": "a"},
+		},
+	}
+	customSlug, err := slugify.New(slugify.WithRuleProvider(sp), slugify.WithRuleSets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 25 {
+				got, err := customSlug.SlugifyWithOptions("Hällo", slugify.WithRuleSet("custom"))
+				if err != nil || got != "hallo" {
+					t.Errorf("concurrent overlay: got (%q, %v), want (hallo, nil)", got, err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if sp.calls != 200 {
+		t.Errorf("expected 200 provider calls, got %d", sp.calls)
+	}
 }
