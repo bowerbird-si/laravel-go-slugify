@@ -69,7 +69,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-slugify/blob/main/doc
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-26 tests · 142 PHP fixtures (counted by `kit readme`)
+27 tests · 142 PHP fixtures (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

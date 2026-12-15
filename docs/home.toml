@@ -1,0 +1,69 @@
+tagline = "Multilingual URL slug generator with 41 language rulesets for Go and Laravel for Go."
+lead = "Port of cocur/slugify v4.8.0 with all 41 generated language rulesets, customizable character rules, PCRE and RE2 regular expressions, HTML tag stripping, and a Laravel for Go service provider, facade helpers, and view function."
+install = "go get github.com/bowerbird-si/laravel-go-slugify"
+
+[[feature]]
+title = "41 language rulesets"
+text = "Generated directly from pinned cocur/slugify v4.8.0 JSON tables, preserving exact PHP precedence."
+
+[[feature]]
+title = "Framework-free core"
+text = "Use the root slugify package in any Go service without importing Laravel for Go."
+
+[[feature]]
+title = "Per-call ruleset overlays"
+text = "Override rulesets, separators, case rules, or tag stripping per call without mutating shared instances."
+
+[[feature]]
+title = "PCRE and RE2 expressions"
+text = "Runs RE2 patterns in linear time and handles PCRE lookarounds such as camelCase splitting with bounded timeouts."
+
+[[feature]]
+title = "Custom rule providers"
+text = "Load project rulesets from disk directories, embed.FS, or in-memory maps via RuleProvider."
+
+[[feature]]
+title = "Laravel for Go adapter"
+text = "Register laravelslugify.New() for SLUGIFY_* env config, context facade helpers, and the slugify template helper."
+
+[[example]]
+title = "Generate a slug"
+text = "Default activates the 21 default rulesets and supports an optional separator override."
+lang = "go"
+code = '''
+s := slugify.Default()
+fmt.Println(s.Slugify("Hello World!"))
+fmt.Println(s.Slugify("Hällo Wörld!", "_"))
+'''
+
+[[example]]
+title = "Overlay a language ruleset per call"
+text = "WithRuleSet switches transliteration for one call without mutating the instance."
+lang = "go"
+code = '''
+s := slugify.Default()
+slug, err := s.SlugifyWithOptions("für", slugify.WithRuleSet("turkish"))
+if err != nil {
+	panic(err)
+}
+fmt.Println(slug)           // fur
+fmt.Println(s.Slugify("für")) // fuer
+'''
+
+[[example]]
+title = "Register in Laravel for Go"
+text = "Install laravelslugify.New() to expose the singleton and facade helpers."
+lang = "go"
+code = '''
+app, err := laravel.New(laravel.Options{
+	Packages: []laravel.Package{
+		laravelslugify.New(),
+	},
+})
+if err != nil {
+	panic(err)
+}
+defer func() { _ = app.Close() }()
+
+fmt.Println(laravelslugify.Slugify(app.Context(ctx), "Welcome to the Homepage!"))
+'''
