@@ -6,8 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
+Requires Go 1.27 or newer (and `go.laravel.com` v0.3.0 for `laravelslugify`).
+
 ### Added
 
-- Core `slugify` package with all 41 generated `cocur/slugify` v4.8.0 language rulesets, customizable options (`separator`, `lowercase`, `lowercase_after_regexp`, `trim`, `strip_tags`, `regexp`, `rulesets`, per-call `ruleset`), custom rule registration (`AddRule`, `AddRules`, `ActivateRuleSet`), and rule providers (`DefaultRuleProvider`, `FileRuleProvider`, `MapRuleProvider`).
+- Core `slugify` package with all 41 generated `cocur/slugify` v4.8.0 language rulesets, customizable options (`separator`, `lowercase`, `lowercase_after_regexp`, `trim`, `strip_tags`, `regexp`, `rulesets`, per-call `ruleset`, `MaxInputBytes`, `RegexpTimeout`), custom rule registration (`AddRule`, `AddRules`, `ActivateRuleSet`), and rule providers (`DefaultRuleProvider`, `FileRuleProvider`, `MapRuleProvider`).
 - Laravel for Go adapter package (`laravelslugify`) with `Package` service provider, `Config` (`SLUGIFY_*` environment variables), `Service`, context facade helpers (`Slugify`, `SlugifyWithOptions`, `From`, `Lookup`), and the `slugify` template helper.
-- Upstream ruleset sync script (`scripts/sync-rulesets.py`) pinned to `cocur/slugify` v4.8.0.
+- Upstream ruleset sync script (`scripts/sync-rulesets.py`) pinned to `cocur/slugify` v4.8.0 (`63c4ca114ad5369422c9ca7b1db1cf337f2166e5`).
+- Full PHP parity conformance suite verified against 142 shared PHP 8.5 fixtures (63 covered, 2 diverged, 0 planned) and user documentation in `docs/`.
