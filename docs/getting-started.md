@@ -5,7 +5,7 @@ Install laravel-go-slugify, generate slugs with the framework-free core package,
 ## Prerequisites
 
 - Go 1.27 or newer.
-- Optional: Laravel for Go (`go.laravel.com` v0.3.0) when using the `laravelslugify` adapter package.
+- Optional: Laravel for Go (`go.laravel.com` v0.4.0) when using the `laravelslugify` adapter package.
 
 ## Install
 
